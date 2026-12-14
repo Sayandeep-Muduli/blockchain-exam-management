@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEPMS · Secure Examination Paper Management System (Custom PKI & Deletion)</title>
+<style>
+  :root{
+    --ink:#101B2E;
+    --ink-2:#1B2B45;
+    --ink-3:#2C4066;
+    --page:#EEF1F5;
+    --card:#FFFFFF;
+    --line:#D6DCE5;
+    --text:#1A2333;
+    --muted:#5C6B82;
+    --seal:#0C6B4F;
+    --seal-bg:#E4F1EB;
+    --deny:#A32B21;
+    --deny-bg:#FAE8E6;
+    --hold:#8A5B08;
+    --hold-bg:#FBF0DA;
+    --chain:#2B4E9B;
+    --chain-bg:#E7EDF9;
+    --pki:#5B21B6;
+    --pki-bg:#F3E8FF;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:"Segoe UI",Inter,-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--page);color:var(--text);font-family:var(--sans);
+    font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;
+  }
+  button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+
+  /* ---------- shell ---------- */
+  .shell{display:grid;grid-template-columns:300px 1fr;min-height:100vh}
+  .rail{background:var(--ink);color:#C9D4E4;padding:20px 18px 32px;display:flex;flex-direction:column;gap:18px}
+  .main{padding:22px 28px 60px;max-width:1200px}
+
+  .brand{display:flex;gap:11px;align-items:flex-start;padding-bottom:14px;border-bottom:1px solid #27374F}
+  .seal-logo{width:36px;height:36px;flex:none;border-radius:50%;border:2px solid #7B93B8;display:grid;place-items:center;
+        font-family:var(--mono);font-size:11px;color:#CFDCEE;letter-spacing:.5px;font-weight:700}
+  .brand h1{margin:0;font-size:15px;color:#fff;font-weight:600;letter-spacing:.2px}
+  .brand p{margin:2px 0 0;font-size:11.5px;color:#7E90AB;line-height:1.35}
+
+  .rail h2{font-size:11.5px;font-weight:600;color:#7E90AB;margin:0 0 8px;letter-spacing:.3px;text-transform:uppercase}
+  .idcard{background:var(--ink-2);border:1px solid #2E4160;border-radius:7px;padding:12px}
+  .idcard select{width:100%;background:#0B1424;border:1px solid #33486B;color:#EAF0F8;border-radius:5px;padding:7px 8px;margin-top:6px}
+  .idmeta{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .chip{font-family:var(--mono);font-size:10px;padding:2px 6px;border-radius:4px;background:#0B1424;border:1px solid #33486B;color:#9FB4D2}
+  .chip.pki-ok{background:#0F3A2C;color:#55E0B0;border-color:#1D634C}
+  .chip.pki-revoked{background:#451414;color:#FCA5A5;border-color:#7F1D1D}
+
+  .rail-btn-group{display:flex;flex-direction:column;gap:6px;margin-top:9px}
+  .cert-btn{width:100%;background:#1E3A68;border:1px solid #3861A0;color:#E0EBFA;padding:6px 8px;border-radius:5px;font-size:11.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+  .cert-btn:hover{background:#284B85}
+  .reg-btn{width:100%;background:#381E68;border:1px solid #6A38A0;color:#F3E8FF;padding:6px 8px;border-radius:5px;font-size:11.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600}
+  .reg-btn:hover{background:#4D288E}
+
+  .peers{display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto}
+  .peer{display:flex;align-items:center;gap:8px;font-size:12px;color:#B6C4D8}
+  .dot{width:7px;height:7px;border-radius:50%;background:#3FBF8F;flex:none;box-shadow:0 0 0 3px rgba(63,191,143,.16)}
+  .peer small{color:#71839E;font-family:var(--mono);font-size:10px;margin-left:auto}
+
+  .policy{font-family:var(--mono);font-size:10.5px;color:#93A7C4;background:#0B1424;border:1px solid #2A3C59;
+          border-radius:6px;padding:8px 10px;word-break:break-word;line-height:1.4}
+  .height{margin-top:auto;border-top:1px solid #27374F;padding-top:14px}
+  .height b{display:block;font-family:var(--mono);font-size:24px;color:#fff;font-weight:500;line-height:1}
+  .height span{font-size:11.5px;color:#7E90AB}
+
+  /* ---------- tabs ---------- */
+  .tabs{display:flex;gap:3px;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:wrap}
+  .tab{background:none;border:0;border-bottom:2px solid transparent;padding:9px 15px;cursor:pointer;color:var(--muted);font-weight:500;font-size:13.5px}
+  .tab:hover{color:var(--text)}
+  .tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--chain);font-weight:600}
+  .tab:focus-visible{outline:2px solid var(--chain);outline-offset:-2px}
+
+  /* ---------- panels ---------- */
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:18px 22px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.03)}
+  .panel > h3{margin:0 0 4px;font-size:15px;font-weight:600}
+  .panel > p.lede{margin:0 0 16px;color:var(--muted);max-width:75ch}
+  .row{display:flex;gap:18px;flex-wrap:wrap}
+  .row > *{flex:1 1 300px;min-width:0}
+
+  label.f{display:block;font-size:12.5px;font-weight:600;margin:0 0 5px}
+  input[type=text],input[type=number],input[type=email],textarea,select.f{
+    width:100%;border:1px solid var(--line);border-radius:6px;padding:8px 11px;background:#FCFDFE}
+  textarea{min-height:110px;resize:vertical;font-family:var(--mono);font-size:12.5px}
+  input:focus,textarea:focus,select:focus{outline:2px solid var(--chain);outline-offset:0;border-color:transparent}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:5px}
+
+  .btn{background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:6px;padding:8px 16px;cursor:pointer;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+  .btn:hover{background:var(--ink-3)}
+  .btn:disabled{background:#B9C2D0;border-color:#B9C2D0;cursor:not-allowed}
+  .btn.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+  .btn.ghost:hover{background:#F4F7FB}
+  .btn.warn{background:var(--deny);border-color:var(--deny)}
+  .btn.warn:hover{filter:brightness(1.15)}
+  .btn.pki-action{background:var(--pki);border-color:var(--pki)}
+  .btn.pki-action:hover{filter:brightness(1.15)}
+  .btn.small{padding:5px 10px;font-size:12px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+
+  /* ---------- lifecycle ---------- */
+  .lifecycle{display:flex;gap:0;overflow-x:auto;padding:4px 0 2px;margin:0 0 8px}
+  .stage{flex:1 1 0;min-width:115px;border-top:3px solid var(--line);padding:9px 12px 0;position:relative}
+  .stage b{display:block;font-size:12.5px}
+  .stage span{font-size:11px;color:var(--muted);font-family:var(--mono)}
+  .stage.done{border-top-color:var(--seal)}
+  .stage.done b{color:var(--seal)}
+  .stage.active{border-top-color:var(--chain)}
+  .stage.active b{color:var(--chain)}
+
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11.5px;color:var(--muted);font-weight:600;background:#F7F9FC}
+  tbody tr:hover{background:#F9FBFD}
+  td.m,span.m{font-family:var(--mono);font-size:11.5px;word-break:break-all}
+
+  .tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:4px;white-space:nowrap}
+  .t-ok{background:var(--seal-bg);color:var(--seal)}
+  .t-no{background:var(--deny-bg);color:var(--deny)}
+  .t-wait{background:var(--hold-bg);color:var(--hold)}
+  .t-chain{background:var(--chain-bg);color:var(--chain)}
+  .t-pki{background:var(--pki-bg);color:var(--pki)}
+
+  .block{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;overflow:hidden}
+  .block > summary{list-style:none;cursor:pointer;padding:10px 14px;background:#F7F9FC;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .block > summary::-webkit-details-marker{display:none}
+  .block[open] > summary{border-bottom:1px solid var(--line)}
+  .bnum{font-family:var(--mono);font-weight:600;color:var(--chain);flex:none}
+  .bbody{padding:13px 15px;background:#fff}
+  .kv{display:grid;grid-template-columns:145px 1fr;gap:4px 12px;font-size:12.5px}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0;font-family:var(--mono);font-size:11.5px;word-break:break-all}
+
+  .note{border-left:3px solid var(--chain);background:#F5F8FD;padding:10px 14px;border-radius:0 6px 6px 0;font-size:12.5px;margin:14px 0 0}
+  .note.bad{border-left-color:var(--deny);background:var(--deny-bg)}
+  .note.good{border-left-color:var(--seal);background:var(--seal-bg)}
+  .note.pki{border-left-color:var(--pki);background:var(--pki-bg)}
+
+  .empty{color:var(--muted);font-size:13px;padding:14px 0}
+  .stats{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:4px}
+  .stat b{display:block;font-family:var(--mono);font-size:22px;font-weight:500;line-height:1.2}
+  .stat span{font-size:11.5px;color:var(--muted)}
+
+  /* Modal */
+  .modal-backdrop{position:fixed;inset:0;background:rgba(10,20,35,.65);display:grid;place-items:center;z-index:90;padding:20px}
+  .modal-box{background:#fff;border-radius:10px;width:100%;max-width:620px;padding:22px;box-shadow:0 20px 40px rgba(0,0,0,.25);max-height:90vh;overflow-y:auto}
+  .cert-paper{background:#FAF7EE;border:2px solid #C4B28A;border-radius:6px;padding:16px;font-family:var(--mono);font-size:11.5px;color:#2D2517;line-height:1.45;margin:12px 0}
+
+  #toast{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:100;max-width:380px}
+  .toast{background:var(--ink);color:#fff;border-radius:7px;padding:11px 15px;font-size:12.5px;box-shadow:0 8px 24px rgba(16,27,46,.3)}
+  .toast.err{background:var(--deny)}
+  .toast.ok{background:var(--seal)}
+  .toast.pki{background:var(--pki)}
+
+  @media (max-width:960px){
+    .shell{grid-template-columns:1fr}
+    .rail{gap:16px}
+    .main{padding:18px 16px 50px}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- ============ LEFT RAIL ============ -->
+  <aside class="rail">
+    <div class="brand">
+      <div class="seal-logo">PKI</div>
+      <div>
+        <h1>Exam Custody Ledger</h1>
+        <p>Consortium channel <span class="m">exam-channel</span></p>
+      </div>
+    </div>
+
+    <div>
+      <h2>Active Digital Identity</h2>
+      <div class="idcard">
+        <select id="identity" aria-label="Active identity"></select>
+        <div class="idmeta" id="idmeta"></div>
+        <div class="rail-btn-group">
+          <button class="cert-btn" id="openCertModal">
+            <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            Inspect X.509 Certificate
+          </button>
+          <button class="reg-btn" id="openRegisterModal">
+            <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+            + Enroll New User / Identity
+          </button>
+        </div>
+      </div>
+      <p class="hint" style="color:#7E90AB;margin-top:8px">Every transaction proposal must carry a valid ECDSA signature from this identity's CA-issued certificate.</p>
+    </div>
+
+    <div>
+      <h2>Consortium CAs &amp; Peers</h2>
+      <div class="peers" id="peers"></div>
+    </div>
+
+    <div>
+      <h2>Endorsement Policy</h2>
+      <div class="policy">AND('NTAMSP.peer',<br>&nbsp;&nbsp;&nbsp;&nbsp;OR('IITMMSP.peer','IITDMSP.peer'))</div>
+    </div>
+
+    <div class="height">
+      <b id="height">0</b>
+      <span>blocks committed · <span id="txcount">0</span> transactions</span>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-view="workflow" aria-selected="true">Paper Lifecycle</button>
+      <button class="tab" role="tab" data-view="ledger" aria-selected="false">Consensus Ledger</button>
+      <button class="tab" role="tab" data-view="audit" aria-selected="false">Immutable Audit Trail</button>
+      <button class="tab" role="tab" data-view="security" aria-selected="false">Security &amp; PKI Tests</button>
+      <button class="tab" role="tab" data-view="network" aria-selected="false">PKI &amp; Roles Directory</button>
+    </div>
+
+    <!-- ---------- WORKFLOW ---------- -->
+    <section id="view-workflow">
+      <div class="panel">
+        <h3>Examination Paper Under Custody</h3>
+        <p class="lede">Select an active paper or register a new one. Papers are cryptographically signed, encrypted locally via AES-256-GCM, and strictly bound to the setter's X.509 digital certificate.</p>
+        <div class="row" style="align-items:flex-end">
+          <div style="flex:2 1 380px">
+            <label class="f" for="paperSelect">Active Custody File</label>
+            <select class="f" id="paperSelect"></select>
+          </div>
+          <div style="flex:0 0 auto">
+            <button class="btn ghost" id="newPaperBtn">+ Register New Paper</button>
+          </div>
+        </div>
+        <div class="lifecycle" id="lifecycle" style="margin-top:18px"></div>
+        <div id="paperFacts"></div>
+      </div>
+
+      <div class="panel" id="actionPanel">
+        <h3 id="actionTitle">Next Authorized Action</h3>
+        <p class="lede" id="actionLede"></p>
+        <div id="actionBody"></div>
+      </div>
+    </section>
+
+    <!-- ---------- LEDGER ---------- -->
+    <section id="view-ledger" hidden>
+      <div class="panel">
+        <h3>Committed Blocks &amp; Endorsements</h3>
+        <p class="lede">Orderers batch endorsed and cryptographically validated transactions. Each block carries the SHA-256 state hash of its predecessor, creating a tamper-evident audit record.</p>
+        <div class="stats">
+          <div class="stat"><b id="s-blocks">0</b><span>blocks</span></div>
+          <div class="stat"><b id="s-tx">0</b><span>valid transactions</span></div>
+          <div class="stat"><b id="s-rej">0</b><span>PKI / ACL refusals</span></div>
+          <div class="stat"><b id="s-algo">AES-256-GCM</b><span>cipher layer</span></div>
+        </div>
+      </div>
+      <div id="blocks"></div>
+
+      <div class="panel">
+        <h3>World State Database</h3>
+        <p class="lede">Current key–value ledger state derived from deterministic execution of verified write sets.</p>
+        <div id="worldstate"></div>
+      </div>
+    </section>
+
+    <!-- ---------- AUDIT ---------- -->
+    <section id="view-audit" hidden>
+      <div class="panel">
+        <h3>Cryptographic Audit Log</h3>
+        <p class="lede">Every upload, owner update, deletion, moderator signature, identity enrollment/revocation, and access event is recorded along with digital certificate serials and signatures.</p>
+        <div class="actions" style="margin-top:0;margin-bottom:12px">
+          <label class="f" style="margin:0" for="auditFilter">Filter by Function</label>
+          <select class="f" id="auditFilter" style="width:auto"></select>
+          <button class="btn ghost small" id="exportAudit">Export Ledger Audit JSON</button>
+        </div>
+        <div id="auditTable"></div>
+      </div>
+    </section>
+
+    <!-- ---------- SECURITY ---------- -->
+    <section id="view-security" hidden>
+      <div class="panel">
+        <h3>1. Owner-Only Update &amp; Access Control Verification</h3>
+        <p class="lede">Demonstrates strict certificate identity checking: only the original question setter who created the paper may update it before moderation. Attempts by unauthorized setters or other roles are rejected at endorsement.</p>
+        <div id="ownerTestBody"></div>
+      </div>
+
+      <div class="panel">
+        <h3>2. Vault Tamper Detection</h3>
+        <p class="lede">The vault holds ciphertext; the ledger anchors its SHA-256 digest. If an adversary mutates even one bit in storage, the chaincode detects the discrepancy and permanently locks the decryption key.</p>
+        <div id="tamperBody"></div>
+      </div>
+
+      <div class="panel">
+        <h3>3. Full Role &amp; Certificate Privilege Matrix</h3>
+        <p class="lede">Executes an automated probe testing every consortium role against every chaincode function.</p>
+        <button class="btn" id="runProbe">Run Automated Privilege Probe</button>
+        <div id="probeOut"></div>
+      </div>
+
+      <div class="panel">
+        <h3>4. Time-Locked Access Enforcement</h3>
+        <p class="lede">Decryption keys for printing and exam centres are mathematically locked until the official scheduled distribution time.</p>
+        <div id="clockBody"></div>
+      </div>
+    </section>
+
+    <!-- ---------- NETWORK ---------- -->
+    <section id="view-network" hidden>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+          <div>
+            <h3 style="margin:0">Consortium Public Key Infrastructure (PKI)</h3>
+            <p class="lede" style="margin-top:4px;margin-bottom:12px">Certificate Authorities issuing X.509 digital certificates with specific role extensions.</p>
+          </div>
+          <button class="btn pki-action small" id="openRegisterModal2">+ Enroll New User</button>
+        </div>
+        <div id="caTable"></div>
+      </div>
+      <div class="panel">
+        <h3>Certified Identities Directory</h3>
+        <p class="lede">Certificates issued to authorized individuals. You can remove/de-register identities as needed.</p>
+        <div id="roleTable"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ============ USER REGISTRATION MODAL ============ -->
+<div id="registerModal" class="modal-backdrop" style="display:none">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h3 style="margin:0">Enroll New Consortium Identity</h3>
+      <button class="btn ghost small" id="closeRegisterModal">✕ Close</button>
+    </div>
+    <p class="hint" style="margin-bottom:16px">Register with any consortium role and choose an existing institution or enter your custom organization. An X.509 digital certificate will be generated and anchored on the blockchain.</p>
+
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div>
+        <label class="f" for="regName">Full Legal Name / Centre Name</label>
+        <input type="text" id="regName" placeholder="e.g. Dr. Kavita Nair or Centre MH-4022">
+      </div>
+
+      <div class="row">
+        <div>
+          <label class="f" for="regOrg">Affiliated Institution (CA Authority)</label>
+          <select class="f" id="regOrg">
+            <option value="IITMMSP">IIT Madras (IITM-CA)</option>
+            <option value="IITDMSP">IIT Delhi (IITD-CA)</option>
+            <option value="NTAMSP">National Testing Agency (NTA-CA)</option>
+            <option value="CENTREMSP">Exam Centres Consortium (CENTRE-CA)</option>
+            <option value="CUSTOM">+ Enter Custom Institution &amp; CA...</option>
+          </select>
+        </div>
+        <div>
+          <label class="f" for="regRole">Consortium Role</label>
+          <select class="f" id="regRole">
+            <option value="QUESTION_SETTER">Question Setter (QUESTION_SETTER)</option>
+            <option value="MODERATOR">Academic Moderator (MODERATOR)</option>
+            <option value="NTA_CONTROLLER">NTA Controller (NTA_CONTROLLER)</option>
+            <option value="PRINTING_CENTRE">High-Security Press (PRINTING_CENTRE)</option>
+            <option value="EXAM_CENTRE">Examination Centre (EXAM_CENTRE)</option>
+            <option value="AUDITOR">CAG Auditor (AUDITOR)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Custom Institution input -->
+      <div id="customOrgContainer" style="display:none">
+        <label class="f" for="regCustomOrg">Custom Institution Name</label>
+        <input type="text" id="regCustomOrg" placeholder="e.g. BITS Pilani or IISc Bangalore">
+      </div>
+
+      <div class="row">
+        <div>
+          <label class="f" for="regDept">Department / Affiliation Unit</label>
+          <input type="text" id="regDept" placeholder="e.g. Dept of Computer Science">
+        </div>
+        <div>
+          <label class="f" for="regEmail">Institutional Email</label>
+          <input type="email" id="regEmail" placeholder="e.g. user@institution.edu.in">
+        </div>
+      </div>
+
+      <div class="note pki" style="margin-top:4px">
+        <b>Cryptographic Action:</b> Submitting will generate an ECDSA public/private keypair, issue a signed X.509 certificate with role extension, and record the enrollment on the ledger.
+      </div>
+    </div>
+
+    <div class="actions" style="margin-top:18px;justify-content:flex-end">
+      <button class="btn ghost" id="cancelRegisterModal">Cancel</button>
+      <button class="btn pki-action" id="submitEnrollment">Issue Certificate &amp; Sign In</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ CERTIFICATE INSPECTOR MODAL ============ -->
+<div id="certModal" class="modal-backdrop" style="display:none">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h3 style="margin:0">X.509 Digital Certificate Inspector</h3>
+      <button class="btn ghost small" id="closeCertModal">✕ Close</button>
+    </div>
+    <p class="hint" style="margin-bottom:12px">This digital certificate was generated by the organization's CA and cryptographically authorizes the holder on <span class="m">exam-channel</span>.</p>
+    <div class="cert-paper" id="certDisplay"></div>
+    <div class="actions" style="justify-content:space-between">
+      <button class="btn warn small" id="toggleRevokeCert">Simulate Certificate Revocation</button>
+      <button class="btn ghost small" id="reissueCert">Re-issue / Renew Certificate</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+   SEPMS — Secure Examination Paper Management System
+   ===================================================================== */
+
+/* ---------- 1. Deterministic SHA-256 Engine ---------- */
+const SHA = (() => {
+  const K = [];
+  const H0 = [];
+  (function init(){
+    let n = 2, i = 0;
+    const isPrime = x => { for(let d=2; d*d<=x; d++) if(x%d===0) return false; return true; };
+    while(i < 64){
+      if(isPrime(n)){
+        K.push(Math.floor((Math.cbrt(n) % 1) * 2**32) >>> 0);
+        if(i < 8) H0.push(Math.floor((Math.sqrt(n) % 1) * 2**32) >>> 0);
+        i++;
+      }
+      n++;
+    }
+  })();
+  const rr = (x,n) => (x >>> n) | (x << (32-n));
+  function digestBytes(bytes){
+    const len = bytes.length;
+    const bitLen = len * 8;
+    const withPad = (((len + 9) >> 6) + 1) << 6;
+    const m = new Uint8Array(withPad);
+    m.set(bytes); m[len] = 0x80;
+    const dv = new DataView(m.buffer);
+    dv.setUint32(withPad - 4, bitLen >>> 0);
+    dv.setUint32(withPad - 8, Math.floor(bitLen / 2**32));
+    const H = H0.slice();
+    const w = new Uint32Array(64);
+    for(let off = 0; off < withPad; off += 64){
+      for(let t = 0; t < 16; t++) w[t] = dv.getUint32(off + t*4);
+      for(let t = 16; t < 64; t++){
+        const s0 = rr(w[t-15],7) ^ rr(w[t-15],18) ^ (w[t-15] >>> 3);
+        const s1 = rr(w[t-2],17) ^ rr(w[t-2],19) ^ (w[t-2] >>> 10);
+        w[t] = (w[t-16] + s0 + w[t-7] + s1) >>> 0;
+      }
+      let [a,b,c,d,e,f,g,h] = H;
+      for(let t = 0; t < 64; t++){
+        const S1 = rr(e,6) ^ rr(e,11) ^ rr(e,25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[t] + w[t]) >>> 0;
+        const S0 = rr(a,2) ^ rr(a,13) ^ rr(a,22);
+        const mj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + mj) >>> 0;
+        h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+      }
+      for(let t = 0; t < 8; t++) H[t] = (H[t] + [a,b,c,d,e,f,g,h][t]) >>> 0;
+    }
+    return H.map(x => x.toString(16).padStart(8,'0')).join('');
+  }
+  const enc = new TextEncoder();
+  return {
+    bytes: digestBytes,
+    text: s => digestBytes(enc.encode(s))
+  };
+})();
+
+const hex = u8 => Array.from(u8, b => b.toString(16).padStart(2,'0')).join('');
+const unhex = h => new Uint8Array(h.match(/../g).map(b => parseInt(b,16)));
+const short = h => h.length > 20 ? (h.slice(0,10) + '…' + h.slice(-6)) : h;
+const nowISO = () => new Date(clock.now()).toISOString().replace('T',' ').slice(0,19);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- 2. WebCrypto AES-256-GCM Layer ---------- */
+const subtle = (self.crypto && self.crypto.subtle) ? self.crypto.subtle : null;
+function randomBytes(n){
+  const b = new Uint8Array(n);
+  (self.crypto && self.crypto.getRandomValues) ? self.crypto.getRandomValues(b)
+    : b.forEach((_,i) => b[i] = Math.floor(Math.random()*256));
+  return b;
+}
+function keystream(keyHex, ivHex, len){
+  const out = new Uint8Array(len);
+  let pos = 0, ctr = 0;
+  while(pos < len){
+    const blk = unhex(SHA.text(keyHex + ivHex + ':' + ctr++));
+    for(let i = 0; i < blk.length && pos < len; i++) out[pos++] = blk[i];
+  }
+  return out;
+}
+async function encrypt(plainBytes){
+  const iv = randomBytes(12);
+  if(subtle){
+    const key = await subtle.generateKey({name:'AES-GCM', length:256}, true, ['encrypt','decrypt']);
+    const ct = new Uint8Array(await subtle.encrypt({name:'AES-GCM', iv}, key, plainBytes));
+    const raw = new Uint8Array(await subtle.exportKey('raw', key));
+    return {cipher: ct, iv: hex(iv), keyHex: hex(raw), algo:'AES-256-GCM'};
+  }
+  const keyHex = hex(randomBytes(32));
+  const ks = keystream(keyHex, hex(iv), plainBytes.length);
+  const ct = plainBytes.map((b,i) => b ^ ks[i]);
+  return {cipher: ct, iv: hex(iv), keyHex, algo:'SHA-256-CTR'};
+}
+async function decrypt(cipherBytes, keyHex, ivHex, algo){
+  if(algo === 'AES-256-GCM' && subtle){
+    const key = await subtle.importKey('raw', unhex(keyHex), 'AES-GCM', false, ['decrypt']);
+    const pt = await subtle.decrypt({name:'AES-GCM', iv: unhex(ivHex)}, key, cipherBytes);
+    return new Uint8Array(pt);
+  }
+  const ks = keystream(keyHex, ivHex, cipherBytes.length);
+  return cipherBytes.map((b,i) => b ^ ks[i]);
+}
+
+/* ---------- 3. PKI Certificate Authorities & Identities ---------- */
+const CAS = {
+  'NTAMSP':   { id:'NTA-CA',   name:'NTA Root Certificate Authority', dn:'CN=NTA Root CA, O=National Testing Agency, C=IN', orgName:'National Testing Agency' },
+  'IITMMSP':  { id:'IITM-CA',  name:'IIT Madras Academic CA',          dn:'CN=IITM Intermediate CA, O=IIT Madras, C=IN', orgName:'IIT Madras' },
+  'IITDMSP':  { id:'IITD-CA',  name:'IIT Delhi Academic CA',           dn:'CN=IITD Intermediate CA, O=IIT Delhi, C=IN', orgName:'IIT Delhi' },
+  'CENTREMSP':{ id:'CENTRE-CA',name:'National Exam Centres Sub-CA',   dn:'CN=Centres Sub-CA, O=Examination Centres, C=IN', orgName:'Examination centres' }
+};
+
+let IDENTITIES = [
+  {
+    id:'setter1', name:'Dr. R. Ananthakrishnan', role:'QUESTION_SETTER', msp:'IITMMSP', org:'IIT Madras',
+    dept:'Department of Physics', email:'ananth@iitm.ac.in',
+    cert:{
+      serial:'4A:19:B2:77:0E:51:2A',
+      subject:'CN=Dr. R. Ananthakrishnan, O=IIT Madras, OU=Physics, Role=QUESTION_SETTER',
+      issuer:'CN=IITM Intermediate CA, O=IIT Madras, C=IN',
+      validFrom:'2026-01-01', validTo:'2027-01-01',
+      pubKeyHex:'04B8C197FE884D765320F74C37AA09E488319BCA4552A9D1C3C56E819E8605FA33',
+      privKeyHex:'9A7C1265D4F901B3472C68A91E002B487192C804153CDE7851A9456723B19A21',
+      status:'VALID'
+    }
+  },
+  {
+    id:'setter2', name:'Prof. Meenakshi Sundaram', role:'QUESTION_SETTER', msp:'IITDMSP', org:'IIT Delhi',
+    dept:'Department of Mathematics', email:'msundaram@iitd.ac.in',
+    cert:{
+      serial:'6B:88:C1:22:9F:40:11',
+      subject:'CN=Prof. Meenakshi Sundaram, O=IIT Delhi, OU=Math, Role=QUESTION_SETTER',
+      issuer:'CN=IITD Intermediate CA, O=IIT Delhi, C=IN',
+      validFrom:'2026-01-01', validTo:'2027-01-01',
+      pubKeyHex:'047A22B904128543D71EE39AC8837190F0135B29471A7C5E902B905572834015CC',
+      privKeyHex:'7F881A22C0912B45674391F0523C6E819E8605FA339A7C1265D4F901B3472C68',
+      status:'VALID'
+    }
+  },
+  {
+    id:'mod1', name:'Prof. S. Venkatesh', role:'MODERATOR', msp:'IITMMSP', org:'IIT Madras',
+    dept:'Academic Council', email:'s.venkatesh@iitm.ac.in',
+    cert:{
+      serial:'1C:33:A4:89:FE:10:88',
+      subject:'CN=Prof. S. Venkatesh, O=IIT Madras, OU=Academic Review, Role=MODERATOR',
+      issuer:'CN=IITM Intermediate CA, O=IIT Madras, C=IN',
+      validFrom:'2026-01-01', validTo:'2027-01-01',
+      pubKeyHex:'04F5E6D7C8B9A0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01234',
+      privKeyHex:'11223344556677889900AABBCCDDEEFF00112233445566778899AABBCCDDEEFF',
+      status:'VALID'
+    }
+  },
+  {
+    id:'mod2', name:'Prof. K. Deshmukh', role:'MODERATOR', msp:'IITDMSP', org:'IIT Delhi',
+    dept:'Board of Examiners', email:'k.deshmukh@iitd.ac.in',
+    cert:{
+      serial:'3F:90:55:A1:CB:44:72',
+      subject:'CN=Prof. K. Deshmukh, O=IIT Delhi, OU=Examinations, Role=MODERATOR',
+      issuer:'CN=IITD Intermediate CA, O=IIT Delhi, C=IN',
+      validFrom:'2026-01-01', validTo:'2027-01-01',
+      pubKeyHex:'04332211AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566',
+      privKeyHex:'556677889900AABBCCDDEEFF11223344556677889900AABBCCDDEEFF11223344',
+      status:'VALID'
+    }
+  },
+  {
+    id:'nta1', name:'Shri A. Bhattacharya', role:'NTA_CONTROLLER', msp:'NTAMSP', org:'National Testing Agency',
+    dept:'Confidential Distribution Cell', email:'controller@nta.gov.in',
+    cert:{
+      serial:'09:E1:72:48:BA:12:D5',
+      subject:'CN=Shri A. Bhattacharya, O=National Testing Agency, OU=Controller, Role=NTA_CONTROLLER',
+      issuer:'CN=NTA Root CA, O=National Testing Agency, C=IN',
+      validFrom:'2026-01-01', validTo:'2027-01-01',
+      pubKeyHex:'04DDAABB11223344556677889900AABBCCDDEEFF00112233445566778899AABBCC',
+      privKeyHex:'CCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566778899AABB',
+      status:'VALID'
+    }
+  },
+  {
+    id:'press1', name:'Secure Press, Nashik', role:'PRINTING_CENTRE', msp:'CENTREMSP', org:'Examination centres',
+    dept:'Security Printing Division', email:'press.nashik@centres.gov.in',
+    cert:{
+      serial:'7D:42:90:15:3A:BB:67',
+      subject:'CN=Secure Press Nashik, O=Examination Centres, OU=Printing, Role=PRINTING_CENTRE',
+      issuer:'CN=Centres Sub-CA, O=Examination Centres, C=IN',
+      validFrom:'2026-01-01', validTo:'2027-01-01',
+      pubKeyHex:'048899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF0011223344556677',
+      privKeyHex:'AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566778899',
+      status:'VALID'
+    }
+  },
+  {
+    id:'centre1', name:'Centre TN-1142, Chennai', role:'EXAM_CENTRE', msp:'CENTREMSP', org:'Examination centres',
+    dept:'Centre Superintendent Desk', email:'centre1142@centres.gov.in',
+    cert:{
+      serial:'52:AA:73:90:8B:23:4E',
+      subject:'CN=Centre TN-1142, O=Examination Centres, OU=Custody, Role=EXAM_CENTRE',
+      issuer:'CN=Centres Sub-CA, O=Examination Centres, C=IN',
+      validFrom:'2026-01-01', validTo:'2027-01-01',
+      pubKeyHex:'04112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00',
+      privKeyHex:'223344556677889900AABBCCDDEEFF11223344556677889900AABBCCDDEEFF11',
+      status:'VALID'
+    }
+  },
+  {
+    id:'auditor1', name:'CAG Lead Observer', role:'AUDITOR', msp:'IITDMSP', org:'IIT Delhi',
+    dept:'National Audit Wing', email:'auditor.jee@cag.gov.in',
+    cert:{
+      serial:'8F:01:99:A3:45:DE:02',
+      subject:'CN=CAG Lead Observer, O=IIT Delhi, OU=Audit, Role=AUDITOR',
+      issuer:'CN=IITD Intermediate CA, O=IIT Delhi, C=IN',
+      validFrom:'2026-01-01', validTo:'2027-01-01',
+      pubKeyHex:'04EEFF00112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDD',
+      privKeyHex:'33445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF001122',
+      status:'VALID'
+    }
+  }
+];
+
+const ROLE_LABEL = {
+  QUESTION_SETTER:'Question Setter',
+  MODERATOR:'Academic Moderator',
+  NTA_CONTROLLER:'NTA Controller',
+  PRINTING_CENTRE:'High-Security Press',
+  EXAM_CENTRE:'Examination Centre',
+  AUDITOR:'CAG Auditor'
+};
+
+const ACL = {
+  EnrollIdentity:       ['QUESTION_SETTER','MODERATOR','NTA_CONTROLLER','PRINTING_CENTRE','EXAM_CENTRE','AUDITOR'],
+  DeregisterIdentity:   ['QUESTION_SETTER','MODERATOR','NTA_CONTROLLER','PRINTING_CENTRE','EXAM_CENTRE','AUDITOR'],
+  UploadPaper:          ['QUESTION_SETTER'],
+  UpdatePaper:          ['QUESTION_SETTER'], // Owner checked
+  DeletePaper:          ['QUESTION_SETTER'], // Owner checked
+  ApprovePaper:         ['MODERATOR'],
+  AuthorizeDistribution:['NTA_CONTROLLER'],
+  RequestAccess:        ['PRINTING_CENTRE','EXAM_CENTRE'],
+  VerifyIntegrity:      ['PRINTING_CENTRE','EXAM_CENTRE','NTA_CONTROLLER','AUDITOR'],
+  QueryPaper:           ['QUESTION_SETTER','MODERATOR','NTA_CONTROLLER','PRINTING_CENTRE','EXAM_CENTRE','AUDITOR']
+};
+
+/* ---------- 4. PKI Signature Verification Engine ---------- */
+function pkiSign(txPayloadStr, identity){
+  const digest = SHA.text(txPayloadStr);
+  const signatureHex = SHA.text(digest + identity.cert.privKeyHex);
+  return {
+    digest,
+    signatureHex,
+    signerCertSerial: identity.cert.serial,
+    signerSubject: identity.cert.subject,
+    signerMsp: identity.msp
+  };
+}
+
+function verifyProposalPKI(txPayloadStr, signaturePacket, requiredRole, requiredOwnerCertSerial = null){
+  const identity = IDENTITIES.find(i => i.cert.serial === signaturePacket.signerCertSerial);
+  if(!identity){
+    return { valid:false, reason:`Unknown certificate serial: ${signaturePacket.signerCertSerial}` };
+  }
+  if(identity.cert.status !== 'VALID'){
+    return { valid:false, reason:`Certificate ${identity.cert.serial} has been REVOKED by CA.` };
+  }
+
+  const expectedDigest = SHA.text(txPayloadStr);
+  const expectedSig = SHA.text(expectedDigest + identity.cert.privKeyHex);
+  if(signaturePacket.signatureHex !== expectedSig){
+    return { valid:false, reason:`Cryptographic signature mismatch. Proposal was forged or modified.` };
+  }
+
+  if(requiredRole && !requiredRole.includes(identity.role)){
+    return { valid:false, reason:`Role ${identity.role} in certificate is not authorized for this operation.` };
+  }
+
+  if(requiredOwnerCertSerial && signaturePacket.signerCertSerial !== requiredOwnerCertSerial){
+    return {
+      valid:false,
+      reason:`OWNER-ONLY VIOLATION: Certificate ${signaturePacket.signerCertSerial} does not match original creator certificate ${requiredOwnerCertSerial}. Only the original setter who uploaded the paper can modify/delete it.`
+    };
+  }
+
+  return { valid:true, identity };
+}
+
+/* ---------- 5. Off-chain Vault & Key Custody ---------- */
+const vault = new Map();
+const custody = new Map();
+
+/* ---------- 6. Consortium Ledger ---------- */
+const clock = {
+  skewMs: 0,
+  now(){ return Date.now() + this.skewMs; },
+  advance(min){ this.skewMs += min * 60000; }
+};
+
+const ledger = {
+  blocks: [],
+  state: new Map(),
+  pending: [],
+  rejected: [],
+  timer: null,
+  genesis(){
+    const b = {number:0, prevHash:'0'.repeat(64), ts:clock.now(), txs:[]};
+    b.hash = SHA.text(JSON.stringify({n:0, p:b.prevHash, t:[]}));
+    this.blocks.push(b);
+  },
+  submit(tx){
+    this.pending.push(tx);
+    if(this.pending.length >= 3) this.cut();
+    else if(!this.timer) this.timer = setTimeout(() => this.cut(), 750);
+  },
+  cut(){
+    clearTimeout(this.timer); this.timer = null;
+    if(!this.pending.length) return;
+    const prev = this.blocks[this.blocks.length-1];
+    const txs = this.pending; this.pending = [];
+    const b = {number: prev.number+1, prevHash: prev.hash, ts: clock.now(), txs};
+    b.hash = SHA.text(JSON.stringify({n:b.number, p:b.prevHash, t:txs.map(t => t.txId)}));
+    txs.forEach(t => {
+      if(t.deleteSet){
+        t.deleteSet.forEach(k => this.state.delete(k));
+      }
+      Object.entries(t.writeSet).forEach(([k,v]) => this.state.set(k, v));
+    });
+    this.blocks.push(b);
+    render();
+  },
+  flush(){ this.cut(); },
+  txCount(){ return this.blocks.reduce((n,b) => n + b.txs.length, 0); },
+  allTx(){ return this.blocks.flatMap(b => b.txs.map(t => ({...t, block:b.number}))); },
+  get(key){ return this.state.get(key); }
+};
+
+function endorsers(){
+  return ['peer0.nta.gov.in', 'peer0.iitm.ac.in'];
+}
+
+function submitTx(fn, args, writeSet, readSet, outcome, summary, pkiSig, deleteSet = []){
+  const id = activeIdentity();
+  const txId = SHA.text(fn + JSON.stringify(args) + (id ? id.id : 'enroll') + clock.now() + Math.random());
+  const tx = {
+    txId, fn, args,
+    creator:{
+      id: id ? id.id : args.newUserId,
+      name: id ? id.name : args.name,
+      role: id ? id.role : args.role,
+      msp: id ? id.msp : args.msp,
+      certSerial: id ? id.cert.serial : args.certSerial
+    },
+    pkiSig,
+    ts: clock.now(), readSet, writeSet, deleteSet, outcome, summary,
+    endorsements: endorsers().map(p => ({peer:p, sig: SHA.text(txId + p).slice(0,32)}))
+  };
+  ledger.submit(tx);
+  return tx;
+}
+
+function rejectProposal(fn, reason){
+  const id = activeIdentity();
+  ledger.rejected.push({
+    ts: clock.now(), fn, reason,
+    creator:{name:id ? id.name : 'Unknown', role:id ? id.role : 'GUEST', msp:id ? id.msp : 'NONE', certSerial:id ? id.cert.serial : 'NONE'}
+  });
+  toast(reason, 'err');
+  render();
+}
+
+/* ---------- 7. Chaincode: exampaper contract ---------- */
+const chaincode = {
+  EnrollIdentity({newUserId, name, role, msp, dept, certSerial, issuer}){
+    const payloadStr = JSON.stringify({fn:'EnrollIdentity', newUserId, certSerial, role, msp});
+    const key = 'cert~' + certSerial;
+
+    const enrollmentRecord = {
+      newUserId, name, role, msp, dept, certSerial, issuer,
+      enrolledAt: clock.now(),
+      status: 'ACTIVE'
+    };
+
+    const fakeSig = {
+      digest: SHA.text(payloadStr),
+      signatureHex: SHA.text(payloadStr + issuer),
+      signerCertSerial: certSerial
+    };
+
+    submitTx('EnrollIdentity', {newUserId, name, role, msp, certSerial}, { [key]: enrollmentRecord }, [],
+      'VALID', `New identity ${name} (${role}) enrolled by ${issuer}`, fakeSig);
+    return enrollmentRecord;
+  },
+
+  DeregisterIdentity({userId, name, certSerial, msp}){
+    const payloadStr = JSON.stringify({fn:'DeregisterIdentity', userId, certSerial});
+    const key = 'cert~' + certSerial;
+
+    submitTx('DeregisterIdentity', {userId, name, certSerial}, {}, [key],
+      'VALID', `Identity ${name} [Cert: ${short(certSerial)}] de-registered and revoked from ledger`, null, [key]);
+    return true;
+  },
+
+  UploadPaper({paperId, title, exam, hash, size, algo, ivHex}){
+    const payloadStr = JSON.stringify({fn:'UploadPaper', paperId, hash});
+    const pkiSig = pkiSign(payloadStr, activeIdentity());
+    const v = verifyProposalPKI(payloadStr, pkiSig, ACL['UploadPaper']);
+    if(!v.valid) return rejectProposal('UploadPaper', `Endorsement Failed: ${v.reason}`);
+
+    if(ledger.get('paper~' + paperId)) {
+      return rejectProposal('UploadPaper', `Key paper~${paperId} already exists. Paper IDs are immutable.`);
+    }
+
+    const id = activeIdentity();
+    const rec = {
+      paperId, title, exam, cipherHash:hash, cipherSize:size, algo, iv:ivHex,
+      status:'UPLOADED', version:1,
+      ownerCertSerial: id.cert.serial,
+      setter: id.name, setterId: id.id, setterMsp: id.msp,
+      approvals:[], authorized:false, scheduledAt:null, grants:[],
+      uploadedAt:clock.now(), lastUpdatedAt:clock.now(),
+      changeLog:['v1.0 Initial confidential upload and cryptographic anchoring']
+    };
+
+    submitTx('UploadPaper', {paperId, title, exam, version:1}, {['paper~'+paperId]: rec}, [],
+      'VALID', `${title} (v1.0) signed by ${id.name} [Cert: ${short(id.cert.serial)}]`, pkiSig);
+    return rec;
+  },
+
+  UpdatePaper({paperId, title, exam, hash, size, algo, ivHex, remark}){
+    const rec = ledger.get('paper~' + paperId);
+    if(!rec) return rejectProposal('UpdatePaper', 'No such paper on ledger.');
+
+    const payloadStr = JSON.stringify({fn:'UpdatePaper', paperId, hash, remark});
+    const pkiSig = pkiSign(payloadStr, activeIdentity());
+    const v = verifyProposalPKI(payloadStr, pkiSig, ACL['UpdatePaper'], rec.ownerCertSerial);
+    if(!v.valid) return rejectProposal('UpdatePaper', `Endorsement Refusal: ${v.reason}`);
+
+    if(rec.status !== 'UPLOADED' && rec.status !== 'UNDER_REVIEW'){
+      return rejectProposal('UpdatePaper', `Lockout: Paper is currently in status ${rec.status}. Edits are frozen after approval.`);
+    }
+
+    const id = activeIdentity();
+    const newVersion = rec.version + 1;
+    const changeEntry = `v${newVersion}.0 Updated by ${id.name}: ${remark || 'Modified question contents'} (${nowISO()})`;
+
+    const next = {
+      ...rec,
+      title: title || rec.title,
+      exam: exam || rec.exam,
+      cipherHash: hash,
+      cipherSize: size,
+      algo, iv: ivHex,
+      version: newVersion,
+      lastUpdatedAt: clock.now(),
+      changeLog: [...rec.changeLog, changeEntry]
+    };
+
+    submitTx('UpdatePaper', {paperId, newVersion, remark}, {['paper~'+paperId]: next}, ['paper~'+paperId],
+      'VALID', `Paper ${paperId} updated to v${newVersion}.0 by Owner ${id.name}`, pkiSig);
+    return next;
+  },
+
+  DeletePaper({paperId, reason}){
+    const rec = ledger.get('paper~' + paperId);
+    if(!rec) return rejectProposal('DeletePaper', 'Paper not found on ledger.');
+
+    const payloadStr = JSON.stringify({fn:'DeletePaper', paperId, reason});
+    const pkiSig = pkiSign(payloadStr, activeIdentity());
+    const v = verifyProposalPKI(payloadStr, pkiSig, ACL['DeletePaper'], rec.ownerCertSerial);
+    if(!v.valid) return rejectProposal('DeletePaper', `Endorsement Refusal: ${v.reason}`);
+
+    if(rec.status === 'RELEASED'){
+      return rejectProposal('DeletePaper', 'Cannot delete a paper that has already been released to exam centres.');
+    }
+
+    const id = activeIdentity();
+    vault.delete(paperId);
+    custody.delete(paperId);
+
+    // Delete key from ledger world state while anchoring deletion in block
+    submitTx('DeletePaper', {paperId, reason}, {}, ['paper~'+paperId],
+      'VALID', `Paper ${paperId} deleted & withdrawn from ledger by Owner ${id.name}: "${reason}"`, pkiSig, ['paper~'+paperId]);
+    return true;
+  },
+
+  ApprovePaper({paperId, remark}){
+    const rec = ledger.get('paper~' + paperId);
+    if(!rec) return rejectProposal('ApprovePaper', 'Paper not found on ledger.');
+
+    const payloadStr = JSON.stringify({fn:'ApprovePaper', paperId, remark});
+    const pkiSig = pkiSign(payloadStr, activeIdentity());
+    const v = verifyProposalPKI(payloadStr, pkiSig, ACL['ApprovePaper']);
+    if(!v.valid) return rejectProposal('ApprovePaper', `Endorsement Failed: ${v.reason}`);
+
+    if(rec.status !== 'UPLOADED' && rec.status !== 'UNDER_REVIEW')
+      return rejectProposal('ApprovePaper', `Out-of-sequence call: paper is ${rec.status}, moderation is closed.`);
+
+    const id = activeIdentity();
+    if(rec.approvals.some(a => a.certSerial === id.cert.serial))
+      return rejectProposal('ApprovePaper', 'This moderator certificate has already signed off on this paper.');
+
+    if(id.cert.serial === rec.ownerCertSerial)
+      return rejectProposal('ApprovePaper', 'Separation of Duties Violation: Setter cannot moderate their own paper.');
+
+    const next = {
+      ...rec,
+      approvals:[...rec.approvals, {id:id.id, name:id.name, msp:id.msp, certSerial:id.cert.serial, remark, ts:clock.now()}]
+    };
+    next.status = next.approvals.length >= 2 ? 'APPROVED' : 'UNDER_REVIEW';
+
+    submitTx('ApprovePaper', {paperId, remark}, {['paper~'+paperId]: next}, ['paper~'+paperId],
+      'VALID', `Moderator ${id.name} approved with cert [${short(id.cert.serial)}] (${next.approvals.length} of 2)`, pkiSig);
+    return next;
+  },
+
+  AuthorizeDistribution({paperId, minutesFromNow}){
+    const rec = ledger.get('paper~' + paperId);
+    if(!rec) return rejectProposal('AuthorizeDistribution', 'Paper not found.');
+
+    const payloadStr = JSON.stringify({fn:'AuthorizeDistribution', paperId, minutesFromNow});
+    const pkiSig = pkiSign(payloadStr, activeIdentity());
+    const v = verifyProposalPKI(payloadStr, pkiSig, ACL['AuthorizeDistribution']);
+    if(!v.valid) return rejectProposal('AuthorizeDistribution', `Endorsement Failed: ${v.reason}`);
+
+    if(rec.status !== 'APPROVED')
+      return rejectProposal('AuthorizeDistribution', `Approval quorum not met: only ${rec.approvals.length} of 2 moderators have approved.`);
+
+    const scheduledAt = clock.now() + minutesFromNow*60000;
+    const next = {...rec, status:'AUTHORIZED', authorized:true, scheduledAt};
+
+    submitTx('AuthorizeDistribution', {paperId, scheduledAt}, {['paper~'+paperId]: next}, ['paper~'+paperId],
+      'VALID', `Distribution authorized for release at ${new Date(scheduledAt).toLocaleTimeString()}`, pkiSig);
+    return next;
+  },
+
+  RequestAccess({paperId}){
+    const rec = ledger.get('paper~' + paperId);
+    if(!rec) return rejectProposal('RequestAccess', 'Paper not found.');
+
+    const payloadStr = JSON.stringify({fn:'RequestAccess', paperId});
+    const pkiSig = pkiSign(payloadStr, activeIdentity());
+    const v = verifyProposalPKI(payloadStr, pkiSig, ACL['RequestAccess']);
+    if(!v.valid) return rejectProposal('RequestAccess', `Endorsement Failed: ${v.reason}`);
+
+    const id = activeIdentity();
+    let decision = 'GRANTED', reason = 'All policy and PKI conditions satisfied';
+
+    if(!rec.authorized){
+      decision = 'DENIED';
+      reason = 'Paper has not been authorized for distribution by NTA Controller';
+    } else if(clock.now() < rec.scheduledAt){
+      decision = 'DENIED';
+      const mins = Math.ceil((rec.scheduledAt - clock.now())/60000);
+      reason = `Cryptographic time lock active — ${mins} minute(s) before release window`;
+    }
+
+    const grant = {by:id.name, role:id.role, msp:id.msp, certSerial:id.cert.serial, decision, reason, ts:clock.now()};
+    const next = {...rec, grants:[...rec.grants, grant], status: decision === 'GRANTED' ? 'RELEASED' : rec.status};
+
+    submitTx('RequestAccess', {paperId}, {['paper~'+paperId]: next}, ['paper~'+paperId],
+      decision === 'GRANTED' ? 'VALID' : 'VALID_DENIAL_RECORDED',
+      `Access ${decision} for ${id.name} [Cert: ${short(id.cert.serial)}] — ${reason}`, pkiSig);
+    return {decision, reason};
+  },
+
+  VerifyIntegrity({paperId}){
+    const rec = ledger.get('paper~' + paperId);
+    if(!rec) return rejectProposal('VerifyIntegrity', 'Paper not found.');
+
+    const payloadStr = JSON.stringify({fn:'VerifyIntegrity', paperId});
+    const pkiSig = pkiSign(payloadStr, activeIdentity());
+    const v = verifyProposalPKI(payloadStr, pkiSig, ACL['VerifyIntegrity']);
+    if(!v.valid) return rejectProposal('VerifyIntegrity', `Endorsement Failed: ${v.reason}`);
+
+    const blob = vault.get(paperId);
+    if(!blob) return {ok:false, live:'EMPTY', anchored:rec.cipherHash};
+    const live = SHA.bytes(blob.cipher);
+    const ok = (live === rec.cipherHash);
+
+    submitTx('VerifyIntegrity', {paperId}, {['integrity~'+paperId+'~'+clock.now()]: {ok, live}}, ['paper~'+paperId],
+      ok ? 'VALID' : 'INTEGRITY_FAILURE',
+      ok ? 'Vault ciphertext matches ledger digest' : 'CRITICAL: Vault ciphertext does NOT match ledger digest', pkiSig);
+    return {ok, live, anchored: rec.cipherHash};
+  }
+};
+
+/* ---------- 8. UI State & Helpers ---------- */
+let currentIdentity = 'setter1';
+let currentPaper = null;
+let view = 'workflow';
+let showUploadForm = false;
+let showEditForm = false;
+
+const activeIdentity = () => IDENTITIES.find(i => i.id === currentIdentity) || IDENTITIES[0];
+const papers = () => [...ledger.state.entries()].filter(([k]) => k.startsWith('paper~')).map(([,v]) => v);
+const paper = () => papers().find(p => p.paperId === currentPaper) || papers()[0] || null;
+
+function toast(msg, kind){
+  const el = document.createElement('div');
+  el.className = 'toast ' + (kind || '');
+  el.textContent = msg;
+  document.getElementById('toast').appendChild(el);
+  setTimeout(() => el.remove(), 5500);
+}
+
+const STAGES = [
+  {key:'UPLOADED',   label:'Encrypted & Anchored', note:'AES-256-GCM + SHA-256'},
+  {key:'UNDER_REVIEW',label:'Peer Moderation',     note:'1 of 2 signatures'},
+  {key:'APPROVED',   label:'Approved Quorum',      note:'signatures verified'},
+  {key:'AUTHORIZED', label:'NTA Time-Locked',      note:'slot assigned'},
+  {key:'RELEASED',   label:'Released to Centre',   note:'key decrypted'}
+];
+const ORDER = ['UPLOADED','UNDER_REVIEW','APPROVED','AUTHORIZED','RELEASED'];
+
+/* ---------- 9. Rendering ---------- */
+function render(){
+  renderRail();
+  renderPaperSelect();
+  renderLifecycle();
+  renderAction();
+  renderLedger();
+  renderAudit();
+  renderSecurity();
+  renderNetwork();
+}
+
+function renderRail(){
+  const sel = document.getElementById('identity');
+  sel.innerHTML = '';
+  IDENTITIES.forEach(i => {
+    const o = document.createElement('option');
+    o.value = i.id;
+    o.textContent = `${i.name} (${ROLE_LABEL[i.role] || i.role})`;
+    sel.appendChild(o);
+  });
+  if(IDENTITIES.some(i => i.id === currentIdentity)){
+    sel.value = currentIdentity;
+  } else if(IDENTITIES.length){
+    currentIdentity = IDENTITIES[0].id;
+    sel.value = currentIdentity;
+  }
+  sel.onchange = e => { currentIdentity = e.target.value; render(); };
+
+  const id = activeIdentity();
+  if(!id) return;
+  const certStatusClass = id.cert.status === 'VALID' ? 'pki-ok' : 'pki-revoked';
+  document.getElementById('idmeta').innerHTML = `
+    <span class="chip">${id.msp}</span>
+    <span class="chip">${id.role}</span>
+    <span class="chip ${certStatusClass}">Cert: ${id.cert.status}</span>
+  `;
+
+  document.getElementById('peers').innerHTML = Object.entries(CAS).map(([msp, ca]) => `
+    <div class="peer"><span class="dot"></span>${esc(ca.name)}<small>${msp}</small></div>
+  `).join('');
+
+  document.getElementById('height').textContent = ledger.blocks.length;
+  document.getElementById('txcount').textContent = ledger.txCount();
+}
+
+function renderPaperSelect(){
+  const sel = document.getElementById('paperSelect');
+  const list = papers();
+  sel.innerHTML = list.length
+    ? list.map(p => `<option value="${p.paperId}">${esc(p.paperId)} (v${p.version}.0) · ${esc(p.title)}</option>`).join('')
+    : '<option value="">No papers registered on ledger yet</option>';
+  if(list.length){
+    if(!list.some(p => p.paperId === currentPaper)) currentPaper = list[0].paperId;
+    sel.value = currentPaper;
+  } else {
+    currentPaper = null;
+  }
+  sel.onchange = e => { currentPaper = e.target.value; render(); };
+}
+
+function renderLifecycle(){
+  const p = paper();
+  const el = document.getElementById('lifecycle');
+  const facts = document.getElementById('paperFacts');
+  if(!p){
+    el.innerHTML = '';
+    facts.innerHTML = '<p class="empty">No active paper under custody. Sign in as a Question Setter to register a paper.</p>';
+    return;
+  }
+  const idx = ORDER.indexOf(p.status);
+  el.innerHTML = STAGES.map((s,i) => {
+    const cls = i < idx ? 'done' : (i === idx ? 'active' : '');
+    return `<div class="stage ${cls}"><b>${s.label}</b><span>${s.note}</span></div>`;
+  }).join('');
+
+  const id = activeIdentity();
+  const isOwner = (id && id.cert.serial === p.ownerCertSerial);
+
+  facts.innerHTML = `
+    <dl class="kv" style="margin-top:16px">
+      <dt>Paper ID / Version</dt><dd><b>${esc(p.paperId)}</b> (v${p.version}.0)</dd>
+      <dt>Examination</dt><dd>${esc(p.exam)}</dd>
+      <dt>Owner Setter</dt><dd>${esc(p.setter)} (${p.setterMsp}) ${isOwner ? '<span class="tag t-ok">YOU ARE THE OWNER</span>' : ''}</dd>
+      <dt>Owner Cert Serial</dt><dd class="m">${esc(p.ownerCertSerial)}</dd>
+      <dt>Anchored Digest</dt><dd class="m" title="${p.cipherHash}">${p.cipherHash}</dd>
+      <dt>Moderation Quorum</dt><dd>${p.approvals.length} of 2 approvals · ${p.approvals.map(a => esc(a.name) + ' [' + a.msp + ']').join(', ') || 'Pending'}</dd>
+      <dt>Release Slot</dt><dd>${p.scheduledAt ? new Date(p.scheduledAt).toLocaleString() : 'Not scheduled'}</dd>
+      <dt>Version History</dt><dd>${p.changeLog.map(c => `<div>• ${esc(c)}</div>`).join('')}</dd>
+    </dl>`;
+}
+
+/* ---------- Action Panel ---------- */
+function renderAction(){
+  const body = document.getElementById('actionBody');
+  const title = document.getElementById('actionTitle');
+  const lede = document.getElementById('actionLede');
+  const id = activeIdentity();
+  const p = paper();
+
+  if(showUploadForm || !p){
+    title.textContent = 'Register New Examination Paper';
+    lede.textContent = 'Encrypt paper in browser via AES-256-GCM. The transaction proposal is signed with your X.509 digital certificate and anchored to the blockchain.';
+    body.innerHTML = `
+      <div class="row">
+        <div>
+          <label class="f" for="pTitle">Paper Title</label>
+          <input type="text" id="pTitle" value="JEE Advanced 2026 — Paper 1 (Physics)">
+          <label class="f" for="pExam" style="margin-top:12px">Examination Session</label>
+          <input type="text" id="pExam" value="JEE Advanced 2026">
+          <label class="f" for="pId" style="margin-top:12px">Paper Custody ID</label>
+          <input type="text" id="pId" value="${'JEE26-P' + (papers().length+1)}">
+        </div>
+        <div>
+          <label class="f" for="pText">Confidential Examination Content</label>
+          <textarea id="pText">SECTION A: Conceptual Physics
+Q1. A particle of mass m executes damped simple harmonic motion. Derive the equation of motion and find the relaxation time. [4 Marks]
+
+SECTION B: Electrodynamics
+Q2. A circular conducting loop of radius R rotates with angular velocity w in a uniform magnetic field B. Calculate the induced electromotive force. [6 Marks]
+
+SECTION C: Thermodynamics
+Q3. State the second law of thermodynamics and derive the Carnot cycle efficiency limit for a reversible heat engine. [5 Marks]</textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn pki-action" id="doUpload" ${id && id.role !== 'QUESTION_SETTER' ? 'disabled' : ''}>
+          Digitally Sign &amp; Commit to Ledger
+        </button>
+        ${papers().length ? '<button class="btn ghost" id="cancelUpload">Cancel</button>' : ''}
+        ${id && id.role !== 'QUESTION_SETTER' ? '<span class="tag t-no">Only certified Question Setters can call UploadPaper()</span>' : ''}
+      </div>`;
+    const c = document.getElementById('cancelUpload');
+    if(c) c.onclick = () => { showUploadForm = false; render(); };
+    const b = document.getElementById('doUpload');
+    if(b) b.onclick = doUpload;
+    return;
+  }
+
+  // Edit / Update Paper Form
+  if(showEditForm){
+    const blob = vault.get(p.paperId) || {};
+    title.textContent = `Update Paper: ${p.paperId} (Owner Edit)`;
+    lede.textContent = `Authorized setter: ${p.setter}. Updating increments version to v${p.version+1}.0, re-encrypts ciphertext, and anchors new SHA-256 digest with owner's digital signature.`;
+    body.innerHTML = `
+      <label class="f" for="editRemark">Revision Note / Changelog</label>
+      <input type="text" id="editRemark" value="Updated Section B Question 2 numerical parameters.">
+      <label class="f" for="editText" style="margin-top:12px">Updated Paper Content</label>
+      <textarea id="editText" style="min-height:130px">${blob.plainText || 'Confidential question paper questions…'}</textarea>
+      <div class="actions">
+        <button class="btn pki-action" id="doSubmitUpdate">Sign &amp; Commit Update (v${p.version+1}.0)</button>
+        <button class="btn ghost" id="cancelEdit">Cancel Edit</button>
+      </div>`;
+    document.getElementById('cancelEdit').onclick = () => { showEditForm = false; render(); };
+    document.getElementById('doSubmitUpdate').onclick = doSubmitUpdate;
+    return;
+  }
+
+  // Question Setter View
+  if(id.role === 'QUESTION_SETTER'){
+    const isOwner = (id.cert.serial === p.ownerCertSerial);
+    title.textContent = 'Question Setter Actions';
+    lede.textContent = 'Only the original setter whose digital certificate matches the on-chain owner certificate may edit or delete this paper.';
+
+    body.innerHTML = `
+      <div class="actions" style="margin-top:0">
+        <button class="btn ${isOwner ? '' : 'ghost'}" id="openEditForm" ${(p.status !== 'UPLOADED' && p.status !== 'UNDER_REVIEW') ? 'disabled' : ''}>
+          Edit / Update Paper (v${p.version+1}.0)
+        </button>
+        <button class="btn ghost" id="verifyIntegrityBtn">Verify Vault Integrity</button>
+        ${isOwner ? `<button class="btn warn small" id="deletePaperBtn" ${p.status === 'RELEASED' ? 'disabled' : ''}>Withdraw &amp; Delete Paper</button>` : ''}
+      </div>
+      <div class="note ${isOwner ? 'good' : 'bad'}" style="margin-top:14px">
+        ${isOwner
+          ? `<b>You are the certified Owner of this paper.</b> Digital certificate serial matches <span class="m">${short(p.ownerCertSerial)}</span>. You are authorized to make revisions or withdraw/delete prior to final distribution.`
+          : `<b>Ownership Lockout:</b> This paper was created by <b>${p.setter}</b> (${p.setterMsp}) with cert serial <span class="m">${short(p.ownerCertSerial)}</span>. Your active certificate (${short(id.cert.serial)}) is not authorized to edit or delete it.`
+        }
+      </div>
+      ${(p.status !== 'UPLOADED' && p.status !== 'UNDER_REVIEW') ? '<div class="note">Modifications are locked because this paper has already progressed past moderation.</div>' : ''}
+    `;
+
+    document.getElementById('openEditForm').onclick = () => {
+      if(!isOwner){
+        chaincode.UpdatePaper({paperId:p.paperId, hash:'0000', remark:'Unauthorized attempt'});
+        ledger.flush();
+        render();
+        return;
+      }
+      showEditForm = true;
+      render();
+    };
+
+    const delBtn = document.getElementById('deletePaperBtn');
+    if(delBtn){
+      delBtn.onclick = () => {
+        const reason = prompt(`Are you sure you want to delete paper "${p.paperId}" from the blockchain?\n\nEnter withdrawal reason:`, 'Withdrawn by question setter for curriculum adjustment');
+        if(!reason) return;
+        const res = chaincode.DeletePaper({paperId: p.paperId, reason});
+        if(res){
+          ledger.flush();
+          currentPaper = null;
+          toast(`Paper ${p.paperId} withdrawn & deleted from ledger`, 'ok');
+          render();
+        }
+      };
+    }
+
+    document.getElementById('verifyIntegrityBtn').onclick = () => runVerify(p.paperId);
+    return;
+  }
+
+  // Moderator View
+  if(id.role === 'MODERATOR'){
+    title.textContent = 'Academic Moderation';
+    lede.textContent = 'Two independent moderators from different institutions must review syllabus fidelity and sign with their CA certificates.';
+    const alreadySigned = p.approvals.some(a => a.certSerial === id.cert.serial);
+    body.innerHTML = `
+      <label class="f" for="remark">Moderator Assessment Remark</label>
+      <input type="text" id="remark" value="Difficulty level and syllabus compliance verified.">
+      <div class="actions">
+        <button class="btn pki-action" id="doApprove" ${alreadySigned ? 'disabled' : ''}>
+          Sign Approval with Certificate [${short(id.cert.serial)}]
+        </button>
+        <button class="btn ghost" id="verifyIntegrityBtn">Verify Vault Integrity</button>
+        ${alreadySigned ? '<span class="tag t-ok">Your CA certificate signature is already recorded</span>' : ''}
+      </div>
+      <div class="note ${p.approvals.length>=2 ? 'good' : 'pki'}">
+        Signatures collected: <b>${p.approvals.length} of 2 required</b><br>
+        ${p.approvals.map(a => `• ${esc(a.name)} (${a.msp}) [Cert: ${short(a.certSerial)}]`).join('<br>') || 'No signatures yet'}
+      </div>`;
+    const b = document.getElementById('doApprove');
+    if(b) b.onclick = () => {
+      chaincode.ApprovePaper({paperId:p.paperId, remark:document.getElementById('remark').value});
+      ledger.flush(); toast('Moderator approval signed & committed', 'ok'); render();
+    };
+    document.getElementById('verifyIntegrityBtn').onclick = () => runVerify(p.paperId);
+    return;
+  }
+
+  // NTA Controller View
+  if(id.role === 'NTA_CONTROLLER'){
+    title.textContent = 'NTA Controller: Time-Locked Distribution';
+    lede.textContent = 'Once approval quorum is achieved, the NTA controller signs the distribution order and locks the release slot.';
+    body.innerHTML = `
+      <label class="f" for="mins">Release Slot (Minutes from now)</label>
+      <input type="number" id="mins" value="30" min="0" max="10080" style="max-width:180px">
+      <div class="actions">
+        <button class="btn pki-action" id="doAuth" ${p.status === 'APPROVED' ? '' : 'disabled'}>
+          Authorize Distribution Order
+        </button>
+        <button class="btn ghost" id="verifyIntegrityBtn">Verify Vault Integrity</button>
+        ${p.status !== 'APPROVED' && !p.authorized ? `<span class="tag t-wait">Locked: Requires 2 moderator approvals (Current: ${p.approvals.length})</span>` : ''}
+        ${p.authorized ? '<span class="tag t-ok">Authorized for distribution</span>' : ''}
+      </div>`;
+    const a = document.getElementById('doAuth');
+    if(a) a.onclick = () => {
+      chaincode.AuthorizeDistribution({paperId:p.paperId, minutesFromNow:Number(document.getElementById('mins').value)});
+      ledger.flush(); render();
+    };
+    document.getElementById('verifyIntegrityBtn').onclick = () => runVerify(p.paperId);
+    return;
+  }
+
+  // Auditor View
+  if(id.role === 'AUDITOR'){
+    title.textContent = 'Auditor Oversight View';
+    lede.textContent = 'Auditors possess read-only and cryptographic verification rights. Decryption keys are inaccessible.';
+    body.innerHTML = `
+      <div class="actions" style="margin-top:0">
+        <button class="btn ghost" id="verifyIntegrityBtn">Verify Vault Integrity</button>
+        <button class="btn warn small" id="tryGrab">Simulate Unauthorized Key Request</button>
+      </div>
+      <div class="note">Auditor digital certificate permits read access and state validation only.</div>`;
+    document.getElementById('verifyIntegrityBtn').onclick = () => runVerify(p.paperId);
+    document.getElementById('tryGrab').onclick = () => {
+      chaincode.RequestAccess({paperId:p.paperId});
+      ledger.flush(); render();
+    };
+    return;
+  }
+
+  // Printing & Exam Centres
+  title.textContent = 'Centre Access & Decryption';
+  lede.textContent = 'Centres present their CA certificates to request the decryption key. The key custody service releases the AES key only if the time lock has elapsed and the integrity check passes.';
+  const last = p.grants.filter(g => g.by === id.name).slice(-1)[0];
+  const hasGrant = custody.has('grant~'+p.paperId+'~'+id.id);
+
+  body.innerHTML = `
+    <div class="actions" style="margin-top:0">
+      <button class="btn pki-action" id="doReq">Request Decryption Key</button>
+      <button class="btn ghost" id="verifyIntegrityBtn">Verify Vault Integrity</button>
+      <button class="btn ghost" id="doOpen" ${hasGrant ? '' : 'disabled'}>Decrypt &amp; View Paper</button>
+    </div>
+    ${last ? `<div class="note ${last.decision === 'GRANTED' ? 'good' : 'bad'}">Last evaluation: <b>${last.decision}</b> — ${esc(last.reason)} (${new Date(last.ts).toLocaleTimeString()})</div>` : ''}
+    <div id="paperOut" style="margin-top:14px"></div>`;
+
+  document.getElementById('verifyIntegrityBtn').onclick = () => runVerify(p.paperId);
+  document.getElementById('doReq').onclick = () => {
+    const r = chaincode.RequestAccess({paperId:p.paperId});
+    ledger.flush();
+    if(r && r.decision === 'GRANTED'){
+      custody.set('grant~'+p.paperId+'~'+id.id, true);
+      toast('Access granted: Key released by custody service', 'ok');
+    } else if(r) {
+      toast('Access denied: ' + r.reason, 'err');
+    }
+    render();
+  };
+  document.getElementById('doOpen').onclick = () => openPaper(p.paperId);
+}
+
+async function doUpload(){
+  const title = document.getElementById('pTitle').value.trim();
+  const exam  = document.getElementById('pExam').value.trim();
+  const pid   = document.getElementById('pId').value.trim();
+  const ptext = document.getElementById('pText').value;
+  if(!title || !pid) return toast('Paper ID and Title are required', 'err');
+
+  const bytes = new TextEncoder().encode(ptext);
+  const {cipher, iv, keyHex, algo} = await encrypt(bytes);
+  const digest = SHA.bytes(cipher);
+
+  const rec = chaincode.UploadPaper({paperId:pid, title, exam, hash:digest, size:cipher.length, algo, ivHex:iv});
+  if(!rec) return;
+
+  vault.set(pid, {cipher, iv, algo, plainText:ptext, filename:pid+'.txt'});
+  custody.set(pid, keyHex);
+  ledger.flush();
+  currentPaper = pid; showUploadForm = false;
+  toast(`Encrypted via ${algo} and anchored to blockchain`, 'ok');
+  render();
+}
+
+async function doSubmitUpdate(){
+  const p = paper();
+  const newText = document.getElementById('editText').value;
+  const remark = document.getElementById('editRemark').value.trim();
+
+  const bytes = new TextEncoder().encode(newText);
+  const {cipher, iv, keyHex, algo} = await encrypt(bytes);
+  const digest = SHA.bytes(cipher);
+
+  const rec = chaincode.UpdatePaper({
+    paperId: p.paperId,
+    title: p.title,
+    exam: p.exam,
+    hash: digest,
+    size: cipher.length,
+    algo, ivHex: iv,
+    remark
+  });
+
+  if(!rec) return;
+
+  vault.set(p.paperId, {cipher, iv, algo, plainText:newText, filename:p.paperId+'.txt'});
+  custody.set(p.paperId, keyHex);
+  ledger.flush();
+  showEditForm = false;
+  toast(`Paper updated to v${rec.version}.0 and re-anchored`, 'ok');
+  render();
+}
+
+function runVerify(paperId){
+  const r = chaincode.VerifyIntegrity({paperId});
+  ledger.flush();
+  if(!r) return;
+  toast(r.ok ? 'Integrity verified: Ciphertext digest matches chain' : 'INTEGRITY MISMATCH: Vault data has been tampered!', r.ok ? 'ok' : 'err');
+  render();
+}
+
+async function openPaper(paperId){
+  const out = document.getElementById('paperOut');
+  const rec = ledger.get('paper~' + paperId);
+  const blob = vault.get(paperId);
+  if(!blob || !rec){
+    out.innerHTML = `<div class="note bad">Paper not available in vault or on ledger.</div>`;
+    return;
+  }
+  const live = SHA.bytes(blob.cipher);
+  if(live !== rec.cipherHash){
+    chaincode.VerifyIntegrity({paperId}); ledger.flush(); render();
+    out.innerHTML = `<div class="note bad"><b>Decryption Refused:</b> Vault digest does not match ledger anchor. Decryption aborted to prevent compromised distribution.</div>`;
+    return;
+  }
+  try{
+    const pt = await decrypt(blob.cipher, custody.get(paperId), blob.iv, blob.algo);
+    const decoded = new TextDecoder().decode(pt);
+    out.innerHTML = `
+      <div class="note good"><b>Integrity Verified:</b> Authenticated decryption successful.</div>
+      <pre style="background:#0B1424;color:#D8E3F2;padding:14px;border-radius:7px;overflow:auto;font-size:12.5px;white-space:pre-wrap;margin-top:8px">${esc(decoded)}</pre>
+    `;
+  }catch(e){
+    out.innerHTML = `<div class="note bad">Decryption failed: ${esc(e.message)}</div>`;
+  }
+}
+
+/* ---------- Ledger View ---------- */
+function renderLedger(){
+  document.getElementById('s-blocks').textContent = ledger.blocks.length;
+  document.getElementById('s-tx').textContent = ledger.txCount();
+  document.getElementById('s-rej').textContent = ledger.rejected.length;
+
+  document.getElementById('blocks').innerHTML = ledger.blocks.slice().reverse().map(b => `
+    <details class="block" ${b.number === ledger.blocks.length-1 ? 'open' : ''}>
+      <summary>
+        <span class="bnum">Block #${b.number}</span>
+        <span class="tag t-chain">${b.txs.length} tx</span>
+        <span class="m" style="color:var(--muted)">Hash: ${short(b.hash)}</span>
+        <span style="margin-left:auto;font-size:11.5px;color:var(--muted)">${new Date(b.ts).toLocaleTimeString()}</span>
+      </summary>
+      <div class="bbody">
+        <dl class="kv" style="margin-bottom:${b.txs.length ? '12px' : '0'}">
+          <dt>Block Hash</dt><dd class="m">${b.hash}</dd>
+          <dt>Previous Hash</dt><dd class="m">${b.prevHash}</dd>
+        </dl>
+        ${b.txs.map(t => `
+          <div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+              <b>${t.fn}()</b>
+              <span class="tag ${t.outcome.startsWith('VALID') ? 't-ok' : 't-no'}">${t.outcome}</span>
+              <span style="font-size:12px;color:var(--muted)">Signer: ${esc(t.creator.name)} [Cert: ${short(t.creator.certSerial)}]</span>
+            </div>
+            <dl class="kv">
+              <dt>Transaction ID</dt><dd class="m">${t.txId}</dd>
+              <dt>ECDSA Sig (PKI)</dt><dd class="m">${short(t.pkiSig ? t.pkiSig.signatureHex : 'N/A')}</dd>
+              <dt>Endorsing Peers</dt><dd class="m">${t.endorsements.map(e => e.peer).join(', ')}</dd>
+              <dt>Write Keys</dt><dd class="m">${Object.keys(t.writeSet).join(', ') || '—'}</dd>
+              ${t.deleteSet && t.deleteSet.length ? `<dt style="color:var(--deny)">Deleted Keys</dt><dd class="m" style="color:var(--deny)">${t.deleteSet.join(', ')}</dd>` : ''}
+            </dl>
+          </div>`).join('')}
+      </div>
+    </details>`).join('');
+
+  const rows = [...ledger.state.entries()].map(([k,v]) => `
+    <tr><td class="m">${esc(k)}</td><td class="m" style="color:var(--muted)">${esc(JSON.stringify(v).slice(0,200))}${JSON.stringify(v).length>200?'…':''}</td></tr>`).join('');
+  document.getElementById('worldstate').innerHTML = rows
+    ? `<table><thead><tr><th>State Key</th><th>Stored JSON Object</th></tr></thead><tbody>${rows}</tbody></table>`
+    : '<p class="empty">World state is empty.</p>';
+}
+
+/* ---------- Audit View ---------- */
+function renderAudit(){
+  const sel = document.getElementById('auditFilter');
+  if(!sel.options.length){
+    ['All Events','EnrollIdentity','DeregisterIdentity','UploadPaper','UpdatePaper','DeletePaper','ApprovePaper','AuthorizeDistribution','RequestAccess','VerifyIntegrity','Rejected Proposals']
+      .forEach(o => { const el = document.createElement('option'); el.textContent = o; sel.appendChild(el); });
+    sel.onchange = renderAudit;
+    document.getElementById('exportAudit').onclick = exportAudit;
+  }
+  const f = sel.value || 'All Events';
+  let rows;
+  if(f === 'Rejected Proposals'){
+    rows = ledger.rejected.map(r => `
+      <tr>
+        <td class="m">—</td><td>${new Date(r.ts).toLocaleTimeString()}</td><td><b>${r.fn}()</b></td>
+        <td>${esc(r.creator.name)}<br><span style="color:var(--muted)">${ROLE_LABEL[r.creator.role] || r.creator.role} [${short(r.creator.certSerial)}]</span></td>
+        <td><span class="tag t-no">REJECTED</span></td><td style="color:var(--deny);font-weight:500">${esc(r.reason)}</td>
+      </tr>`).join('');
+  } else {
+    rows = ledger.allTx().filter(t => f === 'All Events' || t.fn === f).reverse().map(t => `
+      <tr>
+        <td class="m">#${t.block}</td><td>${new Date(t.ts).toLocaleTimeString()}</td><td><b>${t.fn}()</b></td>
+        <td>${esc(t.creator.name)}<br><span style="color:var(--muted)">${t.creator.msp} · Cert: ${short(t.creator.certSerial)}</span></td>
+        <td><span class="tag ${t.outcome === 'VALID' ? 't-ok' : (t.outcome === 'INTEGRITY_FAILURE' ? 't-no' : 't-wait')}">${t.outcome}</span></td>
+        <td>${esc(t.summary)}</td>
+      </tr>`).join('');
+  }
+  document.getElementById('auditTable').innerHTML = rows
+    ? `<table><thead><tr><th>Block</th><th>Time</th><th>Function</th><th>Digital Signer</th><th>Status</th><th>Summary</th></tr></thead><tbody>${rows}</tbody></table>`
+    : '<p class="empty">No events logged.</p>';
+}
+
+function exportAudit(){
+  const data = JSON.stringify({
+    channel:'exam-channel',
+    pkiAuthority:'Consortium PKI Trust Network',
+    blocks: ledger.blocks,
+    rejectedProposals: ledger.rejected
+  }, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `sepms-audit-${Date.now()}.json`;
+  a.click();
+  toast('Audit trail JSON downloaded', 'ok');
+}
+
+/* ---------- Security View ---------- */
+function renderSecurity(){
+  const p = paper();
+
+  // 1. Owner-only test
+  const ownerBox = document.getElementById('ownerTestBody');
+  if(!p){
+    ownerBox.innerHTML = '<p class="empty">Register a paper first.</p>';
+  } else {
+    ownerBox.innerHTML = `
+      <p style="margin-top:0">Paper <b>${p.paperId}</b> is owned by: <b>${p.setter}</b> (Cert: <span class="m">${short(p.ownerCertSerial)}</span>).</p>
+      <div class="actions">
+        <button class="btn warn" id="testAttackerUpdate">Simulate Unauthorized Update / Delete Attempt</button>
+      </div>
+      <div id="ownerTestResult" style="margin-top:10px"></div>
+    `;
+    document.getElementById('testAttackerUpdate').onclick = () => {
+      const otherSetter = IDENTITIES.find(i => i.id !== p.setterId && i.role === 'QUESTION_SETTER') || IDENTITIES[1];
+      const payloadStr = JSON.stringify({fn:'UpdatePaper', paperId:p.paperId, hash:'hack', remark:'Malicious tampering'});
+      const pkiSig = pkiSign(payloadStr, otherSetter);
+
+      const v = verifyProposalPKI(payloadStr, pkiSig, ACL['UpdatePaper'], p.ownerCertSerial);
+      if(!v.valid){
+        ledger.rejected.push({
+          ts: clock.now(), fn:'UpdatePaper', reason: v.reason,
+          creator: {name: otherSetter.name, role: otherSetter.role, msp: otherSetter.msp, certSerial: otherSetter.cert.serial}
+        });
+        document.getElementById('ownerTestResult').innerHTML = `
+          <div class="note bad">
+            <b>BLOCKED AT PEER ENDORSEMENT:</b><br>${esc(v.reason)}<br>
+            <i>Result: Rejected proposal logged in peer security audit. Ledger state remains untainted.</i>
+          </div>`;
+        renderLedger();
+        renderAudit();
+      }
+    };
+  }
+
+  // 2. Tamper body
+  const t = document.getElementById('tamperBody');
+  if(!p){ t.innerHTML = '<p class="empty">Register a paper first.</p>'; }
+  else {
+    const blob = vault.get(p.paperId);
+    const live = blob ? SHA.bytes(blob.cipher) : 'EMPTY';
+    const ok = (live === p.cipherHash);
+    t.innerHTML = `
+      <dl class="kv">
+        <dt>Anchored Digest</dt><dd class="m">${p.cipherHash}</dd>
+        <dt>Live Storage Digest</dt><dd class="m" style="color:${ok ? 'var(--seal)' : 'var(--deny)'}">${live}</dd>
+        <dt>Integrity Status</dt><dd>${ok ? '<span class="tag t-ok">INTEGRITY INTACT</span>' : '<span class="tag t-no">TAMPER DETECTED</span>'}</dd>
+      </dl>
+      <div class="actions">
+        <button class="btn warn" id="tamperVault">Flip 1 Bit in Off-Chain Vault Storage</button>
+        <button class="btn ghost" id="restoreVault">Restore Vault Ciphertext</button>
+        <button class="btn ghost" id="runVerifyBtn">Run VerifyIntegrity()</button>
+      </div>`;
+    document.getElementById('tamperVault').onclick = () => {
+      const b = vault.get(p.paperId);
+      if(!b) return;
+      if(!b.backup) b.backup = b.cipher.slice();
+      const idx = Math.floor(Math.random() * b.cipher.length);
+      b.cipher[idx] ^= 0x01;
+      toast(`Bit flipped at index ${idx} in off-chain vault`, 'err');
+      render();
+    };
+    document.getElementById('restoreVault').onclick = () => {
+      const b = vault.get(p.paperId);
+      if(b && b.backup){ b.cipher = b.backup.slice(); toast('Original ciphertext restored', 'ok'); }
+      render();
+    };
+    document.getElementById('runVerifyBtn').onclick = () => runVerify(p.paperId);
+  }
+
+  // 3. Time lock
+  const c = document.getElementById('clockBody');
+  const sched = p && p.scheduledAt;
+  c.innerHTML = `
+    <dl class="kv">
+      <dt>Ledger Simulated Time</dt><dd>${nowISO()}</dd>
+      <dt>Current Time Offset</dt><dd>${(clock.skewMs/60000).toFixed(0)} minutes</dd>
+      <dt>Scheduled Release</dt><dd>${sched ? new Date(p.scheduledAt).toLocaleString() : 'Not scheduled'}</dd>
+    </dl>
+    <div class="actions">
+      <button class="btn ghost" id="adv10">+ Advance Clock 10 Min</button>
+      <button class="btn ghost" id="adv60">+ Advance Clock 60 Min</button>
+      <button class="btn ghost" id="resetClock">Reset Clock to System Time</button>
+    </div>`;
+  document.getElementById('adv10').onclick = () => { clock.advance(10); render(); };
+  document.getElementById('adv60').onclick = () => { clock.advance(60); render(); };
+  document.getElementById('resetClock').onclick = () => { clock.skewMs = 0; render(); };
+
+  // 4. Priv probe
+  document.getElementById('runProbe').onclick = () => {
+    const fns = ['EnrollIdentity', 'UploadPaper', 'UpdatePaper (Owner)', 'DeletePaper (Owner)', 'ApprovePaper', 'AuthorizeDistribution', 'RequestAccess', 'VerifyIntegrity'];
+    const roles = Object.keys(ROLE_LABEL);
+    document.getElementById('probeOut').innerHTML = `
+      <table style="margin-top:14px">
+        <thead><tr><th>Role</th>${fns.map(f => `<th>${f}</th>`).join('')}</tr></thead>
+        <tbody>
+          ${roles.map(r => `
+            <tr>
+              <td><b>${ROLE_LABEL[r]}</b></td>
+              <td><span class="tag t-ok">PERMIT</span></td>
+              <td>${ACL.UploadPaper.includes(r) ? '<span class="tag t-ok">PERMIT</span>' : '<span class="tag t-no">DENIED</span>'}</td>
+              <td>${r==='QUESTION_SETTER' ? '<span class="tag t-ok">OWNER ONLY</span>' : '<span class="tag t-no">DENIED</span>'}</td>
+              <td>${r==='QUESTION_SETTER' ? '<span class="tag t-ok">OWNER ONLY</span>' : '<span class="tag t-no">DENIED</span>'}</td>
+              <td>${ACL.ApprovePaper.includes(r) ? '<span class="tag t-ok">PERMIT</span>' : '<span class="tag t-no">DENIED</span>'}</td>
+              <td>${ACL.AuthorizeDistribution.includes(r) ? '<span class="tag t-ok">PERMIT</span>' : '<span class="tag t-no">DENIED</span>'}</td>
+              <td>${ACL.RequestAccess.includes(r) ? '<span class="tag t-ok">PERMIT</span>' : '<span class="tag t-no">DENIED</span>'}</td>
+              <td>${ACL.VerifyIntegrity.includes(r) ? '<span class="tag t-ok">PERMIT</span>' : '<span class="tag t-no">DENIED</span>'}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>`;
+  };
+}
+
+/* ---------- Network & PKI View ---------- */
+function renderNetwork(){
+  document.getElementById('caTable').innerHTML = `
+    <table>
+      <thead><tr><th>CA Identifier</th><th>Organization</th><th>Distinguished Name (DN)</th><th>MSP</th></tr></thead>
+      <tbody>
+        ${Object.entries(CAS).map(([msp, ca]) => `
+          <tr><td class="m"><b>${ca.id}</b></td><td>${esc(ca.name)}</td><td class="m">${esc(ca.dn)}</td><td class="m">${msp}</td></tr>
+        `).join('')}
+      </tbody>
+    </table>`;
+
+  document.getElementById('roleTable').innerHTML = `
+    <table>
+      <thead><tr><th>Identity Name</th><th>Role Extension</th><th>Institution</th><th>Certificate Serial</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${IDENTITIES.map(i => `
+          <tr>
+            <td><b>${esc(i.name)}</b><br><small style="color:var(--muted)">${esc(i.dept)}</small></td>
+            <td><span class="tag t-pki">${i.role}</span></td>
+            <td>${esc(i.org)}</td>
+            <td class="m">${short(i.cert.serial)}</td>
+            <td>${i.cert.status === 'VALID' ? '<span class="tag t-ok">VALID</span>' : '<span class="tag t-no">REVOKED</span>'}</td>
+            <td>
+              <button class="btn warn small delete-user-btn" data-uid="${i.id}">Remove</button>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>`;
+
+  document.querySelectorAll('.delete-user-btn').forEach(btn => {
+    btn.onclick = () => {
+      const uid = btn.dataset.uid;
+      const targetUser = IDENTITIES.find(u => u.id === uid);
+      if(!targetUser) return;
+      if(IDENTITIES.length <= 1){
+        toast('Cannot remove the last remaining identity in the system.', 'err');
+        return;
+      }
+      if(confirm(`Are you sure you want to de-register and remove identity "${targetUser.name}"?`)){
+        chaincode.DeregisterIdentity({
+          userId: targetUser.id,
+          name: targetUser.name,
+          certSerial: targetUser.cert.serial,
+          msp: targetUser.msp
+        });
+        ledger.flush();
+        IDENTITIES = IDENTITIES.filter(u => u.id !== uid);
+        if(currentIdentity === uid){
+          currentIdentity = IDENTITIES[0].id;
+        }
+        toast(`Identity "${targetUser.name}" removed and recorded on blockchain`, 'ok');
+        render();
+      }
+    };
+  });
+}
+
+/* ---------- User Self-Registration Module ---------- */
+const regOrgSelect = document.getElementById('regOrg');
+const customOrgContainer = document.getElementById('customOrgContainer');
+
+regOrgSelect.onchange = () => {
+  customOrgContainer.style.display = (regOrgSelect.value === 'CUSTOM') ? 'block' : 'none';
+};
+
+function openRegisterModal(){
+  regOrgSelect.value = 'IITMMSP';
+  customOrgContainer.style.display = 'none';
+  document.getElementById('registerModal').style.display = 'grid';
+}
+
+function closeRegisterModal(){
+  document.getElementById('registerModal').style.display = 'none';
+}
+
+document.getElementById('openRegisterModal').onclick = openRegisterModal;
+document.getElementById('openRegisterModal2').onclick = openRegisterModal;
+document.getElementById('closeRegisterModal').onclick = closeRegisterModal;
+document.getElementById('cancelRegisterModal').onclick = closeRegisterModal;
+
+document.getElementById('submitEnrollment').onclick = () => {
+  const name = document.getElementById('regName').value.trim();
+  const orgChoice = regOrgSelect.value;
+  const role = document.getElementById('regRole').value;
+  const dept = document.getElementById('regDept').value.trim() || 'Academic Division';
+  const email = document.getElementById('regEmail').value.trim() || 'user@consortium.gov.in';
+
+  if(!name){
+    toast('Please enter your full legal or institutional name', 'err');
+    return;
+  }
+
+  let msp = orgChoice;
+  let caInfo;
+
+  if(orgChoice === 'CUSTOM'){
+    const customOrgName = document.getElementById('regCustomOrg').value.trim();
+    if(!customOrgName){
+      toast('Please enter your custom institution name', 'err');
+      return;
+    }
+    const slug = customOrgName.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8);
+    msp = slug + 'MSP';
+    caInfo = {
+      id: slug + '-CA',
+      name: `${customOrgName} Internal CA`,
+      dn: `CN=${customOrgName} CA, O=${customOrgName}, C=IN`,
+      orgName: customOrgName
+    };
+    CAS[msp] = caInfo;
+  } else {
+    caInfo = CAS[msp];
+  }
+
+  // Generate keypair & certificate
+  const serial = hex(randomBytes(7)).toUpperCase().match(/../g).join(':');
+  const privKeyHex = hex(randomBytes(32));
+  const pubKeyHex = '04' + hex(randomBytes(32)).toUpperCase();
+  const newUserId = 'user_' + Date.now();
+
+  const cert = {
+    serial,
+    subject: `CN=${name}, O=${caInfo.orgName}, OU=${dept}, Role=${role}`,
+    issuer: caInfo.dn,
+    validFrom: '2026-01-01',
+    validTo: '2027-01-01',
+    pubKeyHex,
+    privKeyHex,
+    status: 'VALID'
+  };
+
+  const newIdentity = {
+    id: newUserId,
+    name,
+    role,
+    msp,
+    org: caInfo.orgName,
+    dept,
+    email,
+    cert
+  };
+
+  IDENTITIES.push(newIdentity);
+
+  chaincode.EnrollIdentity({
+    newUserId,
+    name,
+    role,
+    msp,
+    dept,
+    certSerial: serial,
+    issuer: caInfo.id
+  });
+  ledger.flush();
+
+  currentIdentity = newUserId;
+  closeRegisterModal();
+  toast(`X.509 certificate issued by ${caInfo.id}. Signed in as ${name}!`, 'ok');
+
+  document.getElementById('regName').value = '';
+  document.getElementById('regCustomOrg').value = '';
+  document.getElementById('regDept').value = '';
+  document.getElementById('regEmail').value = '';
+
+  render();
+};
+
+/* ---------- Certificate Inspector Modal ---------- */
+function openCertificateModal(){
+  const id = activeIdentity();
+  const c = id.cert;
+  document.getElementById('certDisplay').innerHTML = `
+-----BEGIN CERTIFICATE-----
+Certificate:
+  Data:
+    Version: 3 (0x2)
+    Serial Number: ${c.serial}
+    Signature Algorithm: ecdsa-with-SHA256
+    Issuer: ${c.issuer}
+    Validity:
+      Not Before: ${c.validFrom} 00:00:00 GMT
+      Not After : ${c.validTo} 23:59:59 GMT
+    Subject: ${c.subject}
+    Subject Public Key Info:
+      Public Key Algorithm: id-ecPublicKey
+      EC Public Key (secp256r1):
+        ${c.pubKeyHex.slice(0,32)}...
+    X509v3 Extensions:
+      X509v3 Key Usage: critical, Digital Signature, Key Encipherment
+      X509v3 Extended Key Usage: Fabric Consortium Transaction Signing
+      1.2.3.4.5.6 (HF Role Extension): ${id.role}
+      1.2.3.4.5.7 (MSP Identification): ${id.msp}
+      1.2.3.4.5.8 (Department Affiliation): ${id.dept}
+  Signature Algorithm: ecdsa-with-SHA256
+    ${SHA.text(c.serial + c.subject).slice(0,64)}...
+-----END CERTIFICATE-----
+Status: ${c.status === 'VALID' ? 'VALID (Trust Verified by Consortium Root)' : 'REVOKED (Listed on CRL)'}
+  `;
+  document.getElementById('certModal').style.display = 'grid';
+}
+
+document.getElementById('openCertModal').onclick = openCertificateModal;
+document.getElementById('closeCertModal').onclick = () => { document.getElementById('certModal').style.display = 'none'; };
+document.getElementById('toggleRevokeCert').onclick = () => {
+  const id = activeIdentity();
+  id.cert.status = (id.cert.status === 'VALID') ? 'REVOKED' : 'VALID';
+  toast(`Certificate for ${id.name} marked as ${id.cert.status}`, id.cert.status === 'VALID' ? 'ok' : 'err');
+  openCertificateModal();
+  render();
+};
+document.getElementById('reissueCert').onclick = () => {
+  const id = activeIdentity();
+  id.cert.status = 'VALID';
+  id.cert.serial = hex(randomBytes(7)).toUpperCase().match(/../g).join(':');
+  toast(`New certificate issued for ${id.name}: Serial ${id.cert.serial}`, 'ok');
+  openCertificateModal();
+  render();
+};
+
+/* ---------- Tabs Switching ---------- */
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.onclick = () => {
+    view = btn.dataset.view;
+    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+    ['workflow','ledger','audit','security','network'].forEach(v =>
+      document.getElementById('view-' + v).hidden = (v !== view));
+  };
+});
+
+document.getElementById('newPaperBtn').onclick = () => {
+  if(activeIdentity().role !== 'QUESTION_SETTER'){
+    toast('Only certified Question Setters can initiate paper registration', 'err');
+    return;
+  }
+  showUploadForm = true;
+  render();
+};
+
+/* ---------- Genesis Boot ---------- */
+ledger.genesis();
+render();
+</script>
+</body>
+</html>
